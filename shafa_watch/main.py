@@ -176,6 +176,8 @@ def fetch_group(shafa: Shafa, g: rules.Group, state: State, st: dict, demo: bool
     ready = state.any_ready(g.key, g.brand_ids) and not demo
     bf = bool(backfill_h) and not demo and (force_backfill or not ready)
     max_pages = int(st.get("backfill_max_pages", 5)) if bf else int(st.get("max_pages", 3))
+    if r.title_brands and not bf:
+        max_pages = 1                  # речі без бренду зі списку не запам'ятовуються, тож «уся сторінка нова» завжди
     variants = r.variants()            # напр. «вживані від усіх» + «нові від приватних» — один HTTP-запит
     active = list(range(len(variants)))
     items: list[dict] = []
@@ -282,6 +284,7 @@ def run(args) -> int:
 
     # 1. Запити: кожна група — один запит (до 3 сторінок). Товар може прийти з кількох груп.
     found: dict[int, dict] = {}
+    brand_index = rules.title_brand_index(cfg)
     sources: dict[int, list[rules.Group]] = {}
     ok_groups: list[rules.Group] = []
     failed = 0
@@ -345,6 +348,11 @@ def run(args) -> int:
             note = f" — перший прохід, надсилаю за останні {backfill_h:g} год" if backfill_h \
                 else " — перший прохід, лише запам'ятовую"
         log.info("група %s [%s]: отримано %d, нових %d%s", g.id, g.label(), len(items), n_new, note)
+        if g.server.title_brands:      # лишити речі без бренду, у назві яких є бренд зі списку, і дописати цей бренд
+            named = [(i, rules.title_brand(i, brand_index)) for i in items]
+            items = [{**i, "brand": {"id": b[0], "name": b[1]}, "title_brand": True} for i, b in named if b]
+            for i in items:
+                found[i["id"]] = i
         for i in items:
             found.setdefault(i["id"], i)
             sources.setdefault(i["id"], []).append(g)
@@ -380,7 +388,11 @@ def run(args) -> int:
             if only_keys and g.key not in only_keys:
                 continue
             if args.demo or force_bf or state.ready(g.key, bid if g.brand_ids else None) or young(pid):
-                cands += [r for r in g.rules if r.matches_brand(item) and r not in cands]
+                # «бренд у назві»: далі діють правила самого бренду (категорії, назва, стан)
+                rs = [r for r in cfg.enabled if r.brands and r.section == "men" and not r.text
+                      and (not r.min_condition or (item.get("condition") or 0) <= int(r.min_condition))] \
+                    if g.server.title_brands else g.rules
+                cands += [r for r in rs if r.matches_brand(item) and r not in cands]
         if not cands:   # перший прохід для бренду/групи, річ старша за backfill_hours — лише запам'ятати
             if not args.demo:
                 state.mark(pid, keys)
@@ -394,8 +406,13 @@ def run(args) -> int:
                 state.mark(pid, keys)
             continue
         passing, reasons = [], []
+        by_measures: dict[int, str] = {}       # сорочки «M, L»: вирішують мірки (id правила → причина за буквою)
         for r in cands:
             reason = rules.quick_check(item, r)
+            if reason and (cfg.measurements or {}).get("shirt") and item.get("catalogSlug") == "rubashki/rubashki" \
+                    and rules.quick_check(item, r, ignore_letters=True) is None:
+                by_measures[id(r)] = reason
+                reason = None
             (reasons if reason else passing).append(reason or r)
         d = None
         if passing:
@@ -406,6 +423,8 @@ def run(args) -> int:
             ok = []
             for r in passing:
                 reason = rules.detail_check(item, d, r)
+                if id(r) in by_measures and not rules.shirt_fits(item, d, cfg.measurements):
+                    reason = by_measures[id(r)]
                 (reasons if reason else ok).append(reason or r)
             passing = ok
         priority, mats = None, []

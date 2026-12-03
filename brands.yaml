@@ -22,6 +22,9 @@ settings:
     - brands: [82, 64948, 64957]   # Levi's, Levi Strauss & Co., Levi's Premium
       categories: [сорочки]
       note: 12.11.2026 — сорочки Levi's не потрібні взагалі (масмаркет, мотлох)
+    - brands: [324, 46341]           # Hugo Boss, Boss
+      categories: [худі]
+      note: 03.12.2026 — «світшоти й худі з лого» приходили через «светри» (kofti/*)
   # Пакети: як часто опитувати (хвилини). Воркфлоу запускається кожні 10 хв. 10.11.2026: частіше, бо групи
   # тепер ідуть пачками (аліаси GraphQL) — кількість HTTP-запитів за прохід майже не зросла.
   packages:
@@ -47,6 +50,16 @@ measurements:
   length_soft: 3               # 12.11.2026: на 1–3 см коротші (107–109) — не відсів, а тихо
   inseam_min: 80               # довжина по внутрішньому шву, см (L32 ≈ 81 см)
   insole: [28.5, 30]           # устілка взуття, см
+  # 03.12.2026: верх (сорочки, кофти, футболки, піджаки, верхній одяг; жилети — ні), довжина від найвищої точки
+  top_length_min: 70
+  top_length_soft: 2           # 68–69,9 — не відсів, а тихо
+  # Сорочки з довгим рукавом. Усі три мірки вказано й підходять → приходить навіть «M, L» чи «XL, XXL».
+  shirt:
+    sleeve: 65                 # рукав, см (береться найдовший з опису); 65–66,9 — тихо
+    sleeve_loud: 67            # від 67 — зі звуком
+    shoulders: 46              # плечі, см
+    chest_half: 56             # груди, напівобхват (обхват 112 = 108 + запас)
+    sleeve_plus_half_shoulders: 88   # спущене плече: рукав коротший за 65, але рукав + ½ плечей ≥ 88 — тихо
 
 # Матеріали за категоріями (для всіх брендів і пошуків): only — лише такі; prefer — ⭐ і звук, решта тихо.
 category_materials:
@@ -87,7 +100,7 @@ brands:
   - name: "Arc'teryx"   # Beta, Alpha, Thorium, Cerium
     id: 45282
     package: гарячі
-    categories: [верхній одяг]
+    categories: [верхній одяг, штани, кофти]
   - name: "Asics"   # кросівки
     id: 3966
     package: гарячі
@@ -104,7 +117,7 @@ brands:
   - name: "Burberry"   # вінтажні тренчі Kensington і Westminster, пальта; без логоманії
     id: 194
     package: гарячі
-    categories: [верхній одяг]
+    categories: [верхній одяг, светри]
   - name: "C&A"   # варто дивитися лише вінтажні вовняні пальта й твідові піджаки лінійок Westbury і Canda 70–80-х
     id: 22
     package: гарячі
@@ -173,7 +186,7 @@ brands:
   - name: "Dickies"   # 874, Double Knee; вінтаж Made in USA
     id: 11718
     package: гарячі
-    categories: [штани, брюки]
+    categories: [штани, брюки, верхній одяг]
   - name: "Dior Homme / Christian Dior Monsieur"   # піджаки, костюми, шовкові сорочки, денім · вінтажні шовкові сорочки, краватки
     id: 1474
     package: гарячі
@@ -204,7 +217,7 @@ brands:
   - name: "Helly Hansen"   # верхній одяг, аутдор
     id: 5956
     package: гарячі
-    categories: [верхній одяг]
+    categories: [верхній одяг, штани, кофти]
   - name: "Hugo Boss"   # 11.11: + Boss (46341) — окремий id на Shafa · Boss Selection і Boss Tailored: пальта, костюми, кашемір; уникати футболок і худі з лого
     id: [324, 46341]
     package: гарячі
@@ -250,7 +263,7 @@ brands:
   - name: "Mammut"   # аутдор-верхній одяг
     id: 44977
     package: гарячі
-    categories: [верхній одяг, штани, sport-i-otdyh/sportivnyye-kofty]   # 12.11: + трекінгові й лижні штани, фліски
+    categories: [верхній одяг, штани, sport-i-otdyh/sportivnyye-kofty, кофти, черевики]   # 12.11: + трекінгові й лижні штани, фліски
   - name: "Marc O'Polo"   # лляні, фланелеві й вельветові сорочки, светри, кардигани, чінос, замшеві куртки
     id: 1482
     package: гарячі
@@ -258,7 +271,7 @@ brands:
   - name: "Massimo Dutti"   # Limited Edition і Studio: замша, пальта, лляні сорочки, брюки
     id: 595
     package: гарячі
-    categories: [верхній одяг, сорочки, брюки, светри]
+    categories: [верхній одяг, сорочки, брюки, светри, піджаки]
   - name: "Moncler"   # пуховики
     id: 1102
     package: гарячі
@@ -268,7 +281,7 @@ brands:
     package: гарячі
     searches:
       - name: "New Balance Made in USA"   # 990, 992, 993
-        title_include: "made in usa|\\b99[0-8](v\\d+)?\\b|\\b(1300|1400)\\b|сша"   # 12.11: «990v3», 997, 998
+        title_include: "made in usa|\\b[mu]?99[0-8](v\\d+)?\\b|\\b(1300|1400)\\b|сша"   # 12.11: «990v3», 997, 998
         categories: [взуття]
       - name: "New Balance Made in UK"   # 991, 1500, 576
         title_include: "made in (uk|england)|\\b(991|1500|576|670|920|1530)(v\\d+)?\\b|англі"
@@ -291,7 +304,7 @@ brands:
     searches:
       - name: основне
         categories: [сорочки, брюки, светри, піджаки, верхній одяг, штани, футболки]
-        keywords_exclude: "polo sport|big pony"
+        keywords_exclude: "polo sport|big pony|big\\s*logo|велик\\w*\\s+лого"   # 03.12: + великий логотип
       - name: "Ralph Lauren Purple Label"   # піджаки, шовкові й лляні сорочки, кашемір, брюки
         title_include: "purple label"
         categories: [піджаки, сорочки, светри, брюки]
@@ -421,11 +434,11 @@ brands:
   - name: "Bogner"   # пуховики, лижні куртки без декору  # 11.11: + Bogner Fire+Ice
     id: [44343, 94062]
     package: звичайні
-    categories: [верхній одяг]
+    categories: [верхній одяг, светри]
   - name: "Brioni"   # костюми, кашемір, шовкові сорочки, краватки
     id: 10392
     package: звичайні
-    categories: [костюми, светри, сорочки]
+    categories: [костюми, светри, сорочки, піджаки, верхній одяг, взуття]
   - name: "Brooks Brothers"   # оксфорд, лляні сорочки, блейзери, Polo Coat
     id: 45906
     package: звичайні
@@ -445,7 +458,7 @@ brands:
   - name: "Corneliani"   # костюми, кашемірові пальта, сорочки
     id: 46304
     package: звичайні
-    categories: [костюми, верхній одяг, сорочки]
+    categories: [костюми, верхній одяг, сорочки, піджаки, светри]
   - name: "Digel"   # костюми, піджаки
     id: 50534
     package: звичайні
@@ -473,11 +486,11 @@ brands:
   - name: "Folk"   # Assembly Jacket, трикотаж, брюки, сорочки
     id: 44934
     package: звичайні
-    categories: [піджаки, светри, брюки, сорочки, футболки]
+    categories: [піджаки, светри, брюки, сорочки, футболки, верхній одяг]
   - name: "Giorgio Armani"   # піджаки, костюми, пальта, шовкові сорочки; 11.11: + Armani Collezioni (15917)
     id: [693, 15917]
     package: звичайні
-    categories: [піджаки, костюми, верхній одяг, сорочки]
+    categories: [піджаки, костюми, верхній одяг, сорочки, светри]
   - name: "Givenchy Gentleman"   # вінтажні шовкові сорочки, піджаки
     id: 828
     package: звичайні
@@ -493,11 +506,11 @@ brands:
   - name: "Hackett London"   # твідові піджаки, пальта, вельветові брюки, сорочки
     id: 44897
     package: звичайні
-    categories: [піджаки, верхній одяг, брюки, сорочки]
+    categories: [піджаки, верхній одяг, брюки, сорочки, светри]
   - name: "Haglofs"   # Gore-Tex, пуховики, фліс
     id: 46001
     package: звичайні
-    categories: [верхній одяг, кофти]
+    categories: [верхній одяг, кофти, штани]
   - name: "Harris Tweed"   # тканина, шукати за лейблом: піджаки, пальта, жилети, кепки
     id: 47777
     package: звичайні
@@ -526,7 +539,7 @@ brands:
   - name: "Jaeger"   # пальта, трикотаж, костюми
     id: 2648
     package: звичайні
-    categories: [верхній одяг, светри, костюми]
+    categories: [верхній одяг, светри, костюми, піджаки]
   - name: "Jean Paul Gaultier"   # вінтажні піджаки, трикотаж
     id: 1959
     package: звичайні
@@ -580,8 +593,8 @@ brands:
     id: 44874
     package: звичайні
     categories: [взуття]
-  - name: "Montbell"   # пуховики, аутдор
-    id: 64693
+  - name: "Montbell"   # пуховики, аутдор; 03.12: + Mont-bell (92528) — окремий id на Shafa
+    id: [64693, 92528]
     package: звичайні
     categories: [верхній одяг]
   - name: "Olymp"   # сорочки
@@ -607,7 +620,7 @@ brands:
   - name: "Peak Performance"   # верхній одяг, трикотаж
     id: 45362
     package: звичайні
-    categories: [верхній одяг, светри]
+    categories: [верхній одяг, светри, штани, кофти]
   - name: "Peuterey"   # пуховики, парки
     id: 46537
     package: звичайні
@@ -619,7 +632,7 @@ brands:
   - name: "Reiss"   # вовняні пальта, замшеві куртки, піджаки, лляні сорочки, брюки
     id: 6166
     package: звичайні
-    categories: [верхній одяг, піджаки, сорочки, брюки]
+    categories: [верхній одяг, піджаки, сорочки, брюки, светри]
   - name: "Rick Owens"   # шкіряні куртки, авангард, взуття
     id: 45407
     package: звичайні
@@ -642,7 +655,7 @@ brands:
   - name: "Schoffel"   # польові куртки, фліс
     id: 45996
     package: звичайні
-    categories: [верхній одяг, кофти]
+    categories: [верхній одяг, кофти, штани]
   - name: "Schott NYC"   # бушлати 740N, Perfecto, A-2, B-3
     id: 45195
     package: звичайні
@@ -654,7 +667,7 @@ brands:
   - name: "Strellson"   # вовняні пальта, шкіряні куртки, Swiss Cross, піджаки, брюки
     id: 6727
     package: звичайні
-    categories: [верхній одяг, піджаки, брюки]
+    categories: [верхній одяг, піджаки, брюки, светри]
   - name: "Suitsupply"   # костюми, піджаки, лляні костюми, пальта, брюки
     id: 46856
     package: звичайні
@@ -845,11 +858,11 @@ brands:
   - name: "Salewa"   # альпінізм, меринос
     id: 45561
     package: звичайні
-    categories: [верхній одяг, светри]
+    categories: [верхній одяг, светри, штани, черевики]
   - name: "Icebreaker"   # новозеландський меринос
     id: 44928
     package: звичайні
-    categories: [верхній одяг, светри]
+    categories: [верхній одяг, светри, термобілизна]
   - name: "KJUS"   # швейцарський лижний преміум
     id: 51136
     package: звичайні
@@ -1162,8 +1175,8 @@ brands:
     id: 2553
     package: звичайні
     categories: [взуття]
-  - name: "Russell & Bromley"   # британська шкіра
-    id: 289
+  - name: "Russell & Bromley"   # британська шкіра; 03.12: + «Rassell & Bromley» (54352) — помилка в назві на Shafa
+    id: [289, 54352]
     package: звичайні
     categories: [взуття]
   - name: "Oliver Sweeney"   # британські туфлі
@@ -1302,7 +1315,7 @@ brands:
   - name: "Millet"   # французький альпінізм
     id: 54517
     package: звичайні
-    categories: [верхній одяг, светри]
+    categories: [верхній одяг, светри, штани, sport-i-otdyh/sportivnyye-kofty]
   - name: "Ortovox"   # вовняний і мериносовий аутдор
     id: 48952
     package: звичайні
@@ -1362,7 +1375,7 @@ brands:
   - name: "Jack Wolfskin"   # німецький аутдор
     id: 2583
     package: звичайні
-    categories: [верхній одяг]
+    categories: [верхній одяг, кофти, штани]
   - name: "Carinthia"   # австрійські утеплені куртки
     id: 59438
     package: звичайні
@@ -1433,11 +1446,11 @@ brands:
   - name: "Benvenuto"   # пальта, костюми
     id: 47008
     package: рідкісні
-    categories: [верхній одяг, костюми]
+    categories: [верхній одяг, костюми, піджаки]
   - name: "Bergans"   # пуховики, мембранні куртки
     id: 49717
     package: рідкісні
-    categories: [верхній одяг]
+    categories: [верхній одяг, кофти]
   - name: "Bertoni"   # костюми, пальта, трикотаж
     id: 60337
     package: рідкісні
@@ -1485,7 +1498,7 @@ brands:
   - name: "Chester Barrie"   # костюми, піджаки
     id: 85911
     package: рідкісні
-    categories: [костюми, піджаки]
+    categories: [костюми, піджаки, верхній одяг]
   - name: "Cinque"   # пальта, піджаки
     id: 51964
     package: рідкісні
@@ -1557,7 +1570,7 @@ brands:
   - name: "Edwin"   # селвідж-денім, джинсові куртки, робочі брюки, світшоти
     id: 45597
     package: рідкісні
-    categories: [джинси, верхній одяг, брюки, худі]
+    categories: [джинси, верхній одяг, брюки, худі, светри]
   - name: "El Ganso"   # піджаки, сорочки, трикотаж
     id: 55359
     package: рідкісні
@@ -1669,7 +1682,7 @@ brands:
   - name: "L.B.M. 1911"   # кежуал-піджаки, лляні піджаки, брюки
     id: 49847
     package: рідкісні
-    categories: [піджаки, брюки]
+    categories: [піджаки, брюки, верхній одяг]
   - name: "Lardini"   # піджаки, лляні піджаки, пальта, жилети
     id: 67652
     package: рідкісні
@@ -2067,7 +2080,7 @@ brands:
   - name: "Boglioli"   # неструктуровані піджаки, лляні піджаки, брюки, пальта
     id: 46193
     package: тихі
-    categories: [піджаки, брюки, верхній одяг]
+    categories: [піджаки, брюки, верхній одяг, сорочки, светри]
   - name: "BonneGueule"   # шабре, фланель, пальта, брюки
     id: 68956
     package: тихі
@@ -2368,7 +2381,7 @@ brands:
   - name: "Luigi Borrelli"   # сорочки, лляні сорочки, піджаки
     id: 46314
     package: тихі
-    categories: [сорочки, піджаки]
+    categories: [сорочки, піджаки, верхній одяг]
   - name: "Mackintosh"   # прогумовані плащі, пальта
     id: 55067
     package: тихі
@@ -3222,6 +3235,52 @@ brands:
 
 # Пошуки без бренду: матеріали й мітки тканин (розділ 12 списку) і бренди, яких на Shafa немає як бренду
 # (текстовий пошук у назвах; title_include — щоб назва бренду справді була в заголовку).
+  # ===== 03.12.2026: нові бренди, знайдені в огляді 12.11–03.12 (id звірено з видачею Shafa) =====
+  - name: "Eric Bompard"   # французький кашемір
+    id: 12983
+    package: звичайні
+    categories: [светри]
+  - name: "Phil Petter"   # австрійський трикотаж
+    id: 72950
+    package: звичайні
+    categories: [светри]
+  - name: "Pitlochry of Scotland"   # шотландський ламбсвул
+    id: 82490
+    package: звичайні
+    categories: [светри]
+  - name: "Aran Sweater Market"   # ірландські аранські светри
+    id: 75946
+    package: звичайні
+    categories: [светри]
+  - name: "Ciesse Piumini"   # італійські пуховики
+    id: 66105
+    package: звичайні
+    categories: [верхній одяг]
+  - name: "PT01"   # італійські брюки (Pantaloni Torino)
+    id: 60032
+    package: звичайні
+    categories: [брюки]
+  - name: "The Stronghold"   # робочий одяг, денім
+    id: 51924
+    package: звичайні
+    categories: [верхній одяг, джинси, сорочки]
+  - name: "People of Shibuya"   # технічні пуховики й куртки
+    id: 75071
+    package: звичайні
+    categories: [верхній одяг]
+  - name: "PRPS"   # преміальний денім
+    id: 53729
+    package: звичайні
+    categories: [джинси, верхній одяг]
+  - name: "Issey Miyake"   # дизайнер; дивитися на підробки
+    id: 11671
+    package: звичайні
+    categories: [верхній одяг, піджаки, светри, сорочки, брюки]
+  - name: "Henri Lloyd"   # британський яхтовий одяг
+    id: 46883
+    package: звичайні
+    categories: [верхній одяг, светри]
+
 searches:
   # id матеріалу різні в різних категоріях (python tools/lookup.py materials rubashki / bryuki)
   - name: Лляні сорочки
@@ -3347,7 +3406,12 @@ searches:
     sizes: [320, 321, 327]
     materials: [1602, 1588, 13038]
     characteristics: [2418]  # «Стать: для чоловіків» (84 → 2418): жіночі й дитячі не приходять
-    keywords_exclude: жіноч|женск|дитяч|детск|для дівч
+    keywords_exclude: ^(?!.*(чоловіч|мужск|унісекс|унисекс|unisex)).*(жіноч|женск|дитяч|детск|для дівч)   # 03.12: унісекс — так
+    package: тихі
+  # 03.12.2026: продавець не заповнив поле бренду (або вибрав «Vintage»), а бренд зі списку є в назві. Один запит на
+  # весь чоловічий розділ раз на 30 хв; далі діють правила самого бренду (категорії, назва, мірки).
+  - name: Бренд у назві
+    title_brands: true
     package: тихі
   - name: Woolmark
     text: woolmark
@@ -4094,7 +4158,7 @@ searches:
     package: текст щотижня
   - name: "The Real McCoy's"   # шкіряні куртки A-2, N-1, світшоти, фланелеві сорочки
     text: "The Real McCoy's"
-    title_include: "the\\s*real\\s*mccoy['’]?s"
+    title_include: "the\\s*real\\s*mc\\s*coy['’]?s?"
     package: текст щотижня
   - name: "TLB Mallorca"   # черевики, лофери
     text: "TLB Mallorca"

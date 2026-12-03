@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import html
 import json
 import re
 import unicodedata
@@ -151,7 +152,7 @@ FILTER_KEYS = ("section", "sizes", "categories", "min_condition", "max_price", "
                "materials_include", "materials_exclude", "keywords_exclude", "max_age_hours",
                "package", "title_include", "text", "reseller_filter", "seller",
                "also_categories", "title_in_description", "material_rules", "characteristics",
-               "title_prefer", "min_share", "genuine_only")
+               "title_prefer", "min_share", "genuine_only", "title_brands")
 DEFAULT_PACKAGE = "звичайні"
 # Продавець — характеристика 1757 «Продавець» (однакова в усіх категоріях, перевірено 9.11.2026):
 # 10290 «Приватний», 10291 «Бізнес та інші». «Бізнес та інші» — це й магазини (нові репліки «s-xxl»), і люди,
@@ -168,8 +169,11 @@ RESELLER_RX = re.compile(
     r"\b(xxs|xs|s|m|с|м)\s*[-–—/]\s*(xl|xxl|[2-5]xl|хл|ххл)\b"
     r"|\b(xs|s|m|l|с|м|л)\s*,\s*(s|m|l|xl|м|л|хл)\s*,\s*(m|l|xl|xxl|л|хл|ххл)\b"
     r"|розмір\w*\s+від\s+\S+\s+до|в\s+наявності\s+(всі\s+|усі\s+)?розмір|\b(всі|усі)\s+розміри"
-    r"|реплік|\bкопі[яю]\b|\breplica\b|\b1\s*:\s*1\b|люкс\s*як|\blux\b|\bопт\b|оптом|дропшип|під\s+замовлення",
+    r"|репл[іи]к|\bкопі[яю]\b|\breplica\b|\b1\s*:\s*1\b|люкс\s*як|\blux\b|\bопт\b|оптом|дропшип|під\s+замовлення",
     re.I)
+# «або її репліка», «люкс репліка» в описі; «не репліка», «без реплік», «реплік не продаю» — не відсів.
+REPLICA_DESC_RX = re.compile(r"(?<!не )(?<!ні )(?<!без )(?<!жодних )(?<!никаких )(?<!нет )\bрепл[іи]к[аиуіою]\b"
+                             r"(?!\s*(?:не\b|нет\b|нема))", re.I)
 # Назви матеріалів → id для «Кофт і светрів» (`tools/lookup.py materials kofti`). Увага: в інших категоріях
 # id інші (сорочки: льон 1712, шовк 1725; штани: льон 1967, шовк 1979) — там вказуй числом.
 MATERIAL_IDS = {"бавовна": 1243, "вовна": 1245, "кашемір": 1225, "льон": 1230, "шовк": 1244,
@@ -186,7 +190,7 @@ MATERIALS: dict[str, tuple[str, str | None]] = {
     "мохер": (r"мохер|mohair", None),
     "верблюжа вовна": (r"верблюж|camel\s*hair", None),
     "шовк": (r"шовк|ш[её]лк|\bsilk|\bseta\b", None),
-    "льон": (r"льон|льну|лля[нн]|льнян|\bлен\b|\bльна\b|linen|\blino\b|leinen", None),
+    "льон": (r"(?:\b|напів|полу)льон|\bльну|лля[нн]|льнян|\bлен\b|\bльна\b|linen|\blino\b|leinen", None),
     "бавовна": (r"бавовн|коттон|котон|хлоп(ок|ка|ко)|cotton", None),
     "шкіра": (r"шкір|кожа|кожі|кожан|leather|\bpelle\b|\bleder\b",
               r"штучн\w*\s+(шкір|кож)|еко\s*-?\s*(шкір|кож)|екошкір|экокож|кожзам|шкірзам|дерматин|"
@@ -267,6 +271,10 @@ FAUX_RX = re.compile(r"штучн\w*\s+(шкір|кож|замш)|искусст
                      re.I)
 
 
+# «100% шкіра ягняти» — це не «0% натуральних волокон» (шкіряний піджак у «Піджаках з натуральних тканин»)
+_LEATHER_PCT = re.compile(r"\b(?:100|[5-9]\d)\s*%\s*(?:\w+\s+){0,2}(?:шкір|кож|замш|нубук|leather|suede|lammnappa)", re.I)
+
+
 def faux_leather(text: str) -> bool:
     return bool(FAUX_RX.search(text or "")) and not _GENUINE.search(text or "")
 
@@ -308,7 +316,13 @@ class CategoryMaterials:
 CATEGORY_MATERIAL_KEYS = {"only", "prefer", "if_unknown", "except", "min_share"}
 
 
-def _cm_applies(c: CategoryMaterials, slug: str | None, rule: "Rule | None", constrained: set[str]) -> bool:
+# 03.12.2026: худі/світшот/зіпка за назвою, а підкатегорія — «Кофти» чи «Светри»: для брендів, які беруть худі,
+# правило «лише вовна» не діє (у пошуках без бренду діє: там вовна — єдиний критерій).
+_HOODIE_RX = re.compile(r"худі|худи\b|hoodie|світшот|свитшот|sweatshirt|толстовк|ол[іи]мп[іи]йк|з[іи]п-?\s?кофт", re.I)
+
+
+def _cm_applies(c: CategoryMaterials, slug: str | None, rule: "Rule | None", constrained: set[str],
+                name: str = "") -> bool:
     """Чи діє правило матеріалів категорії на цю річ у цьому правилі бренду.
     Не діє, якщо: підкатегорія в except; правило вимкнуло материали (material_rules: false);
     правило бренду пускає цю підкатегорію ще й через іншу назву без обмежень матеріалу
@@ -320,6 +334,8 @@ def _cm_applies(c: CategoryMaterials, slug: str | None, rule: "Rule | None", con
     if rule is None:
         return True
     if not rule.material_rules:
+        return False
+    if c.except_patterns and rule.brands and "худі" in rule.category_map and _HOODIE_RX.search(name):
         return False
     if c.only:   # пріоритет (prefer) лишається для всіх; обмеження only — ні
         for name, pats in rule.category_map.items():
@@ -333,12 +349,14 @@ def material_check(item: dict, details: dict | None, cms: list[CategoryMaterials
     """→ (причина відсіву або None, пріоритет: True/False/None якщо правила prefer немає, знайдені матеріали)."""
     slug = item.get("catalogSlug")
     constrained = {c.category for c in cms if c.only}
-    matched = [c for c in cms if _cm_applies(c, slug, rule, constrained)]
+    matched = [c for c in cms if _cm_applies(c, slug, rule, constrained, item.get("name") or "")]
     text = material_text(details, item)
     found = sorted(detect_materials(text))
+    # 03.12.2026: відсотки — лише з назви й опису: «100% оригінал» + поле «Акрил» читалось як 100% акрилу
+    composition = (item.get("name") or "") + "\n" + ((details or {}).get("description") or "")
     if rule is not None and rule.min_share:      # правило: натуральних волокон у складі (відсотками) не менше N %
-        share = wool_share(text, NATURAL_FIBERS)
-        if share is not None and share < rule.min_share:
+        share = wool_share(composition, NATURAL_FIBERS)
+        if share is not None and share < rule.min_share and not _LEATHER_PCT.search(composition):
             return f"натуральних волокон у складі {share}% (треба від {rule.min_share}%)", None, found
     if not matched:
         return None, None, found
@@ -346,7 +364,7 @@ def material_check(item: dict, details: dict | None, cms: list[CategoryMaterials
     prefer = {m for c in matched for m in c.prefer}
     need = max((c.min_share or 0) for c in matched)
     if need:
-        share = wool_share(text, KNIT_FIBERS)
+        share = wool_share(composition, KNIT_FIBERS)
         if share is not None and share < need:
             return f"вовни й шовку в складі {share}% (треба від {need}%)", None, found
     if only and not (set(found) & only):
@@ -388,6 +406,7 @@ class Rule:
     genuine_only: bool = False            # відсіяти, якщо в назві чи описі «штучна шкіра», «під замшу» (пошуки шкіри)
     characteristics: list[int] = field(default_factory=list)  # інші характеристики (серверний фільтр, І з матеріалом):
                                                                # «Стать: для чоловіків» шапок 2418
+    title_brands: bool = False            # пошук без бренду: поле бренду порожнє, а бренд зі списку є в назві
     size_letters: frozenset = frozenset()  # літери одягу з профілю (L, XL): інші літери в оголошенні — відсів
 
     @property
@@ -418,6 +437,8 @@ class Rule:
              "brandless": self.brandless, "package": self.package, "text": self.text}
         if self.seller != "any":           # «any» не входить у ключ, щоб старі групи не перезапускались
             k["seller"] = self.seller
+        if self.title_brands:
+            k["title_brands"] = True
         if self.characteristics:
             k["chars"] = sorted(self.characteristics)
         return hashlib.sha1(json.dumps(k, sort_keys=True).encode()).hexdigest()[:12]
@@ -657,6 +678,7 @@ def _build(fields: dict, label: str, brands: dict[int, str], enabled: bool) -> R
         text=fields.get("text"), reseller_filter=bool(fields.get("reseller_filter", True)),
         seller=resolve_seller(fields.get("seller"), where),
         size_letters=profile_letters(fields.get("sizes"), section, where),
+        title_brands=bool(fields.get("title_brands", False)),
     )
 
 
@@ -756,7 +778,7 @@ def loads(text: str) -> Config:
         else:
             raise ConfigError(f"{label}: brands у пошуку — all (усі бренди зі списку) або список id")
         rule = _build(fields, label, sbrands, bool(s.get("enabled", True)))
-        if not sbrands and not (rule.categories or rule.materials or rule.max_price or rule.text):
+        if not sbrands and not (rule.categories or rule.materials or rule.max_price or rule.text or rule.title_brands):
             raise ConfigError(f"{label}: пошук без бренду без категорій, матеріалу й ціни — це увесь сайт. "
                               f"Звузь його.")
         rules.append(rule)
@@ -793,7 +815,13 @@ def loads(text: str) -> Config:
                        "label": f"{' / '.join(names)}: {', '.join(map(str, _as_list(b.get('categories'))))}"})
     settings = {**settings, "skip_brand_categories": blocks}
     meas = raw.get("measurements") or {}
-    _check_keys(meas, {"waist_half_min", "length_min", "length_soft", "inseam_min", "insole"}, "measurements")
+    _check_keys(meas, {"waist_half_min", "length_min", "length_soft", "inseam_min", "insole",
+                       "top_length_min", "top_length_soft", "shirt"}, "measurements")
+    if meas.get("shirt"):
+        need = {"sleeve", "shoulders", "chest_half"}
+        _check_keys(meas["shirt"], need | {"sleeve_loud", "sleeve_plus_half_shoulders"}, "measurements.shirt")
+        if need - set(meas["shirt"]):
+            raise ConfigError(f"measurements.shirt: бракує {sorted(need - set(meas['shirt']))}")
     if meas.get("insole") and (not isinstance(meas["insole"], list) or len(meas["insole"]) != 2):
         raise ConfigError("measurements.insole: потрібно [від, до], напр. [28.5, 30]")
     return Config(rules, settings, cms, meas)
@@ -839,8 +867,16 @@ def category_ok(slug: str | None, patterns: list[str]) -> bool:
     return False
 
 
-def quick_check(item: dict, rule: Rule) -> str | None:
-    """Фільтри за даними зі списку. Повертає причину відсіву або None."""
+def is_top(slug: str | None) -> bool:
+    """Верх: сорочки, кофти, футболки, піджаки, верхній одяг (без штанів, взуття, білизни)."""
+    return bool(slug) and slug.startswith(("rubashki/", "kofti/", "kofty/", "futbolki-i-maiki/", "pidzhaki-i-kostiumy/",
+                                           "verkhniaia-odezhda/", "takticheskaya-odezhda/verhnyaya",
+                                           "sport-i-otdyh/sportivnyye-kofty", "sport-i-otdyh/gornolyzhnaya-odezhda/kurtki"))
+
+
+def quick_check(item: dict, rule: Rule, ignore_letters: bool = False) -> str | None:
+    """Фільтри за даними зі списку. Повертає причину відсіву або None.
+    ignore_letters — без перевірки літерного розміру (для сорочок, які вирішують мірки: shirt_fits)."""
     # вік першим (12.11.2026): інакше старі «підняті» речі в лозі виглядали як відсіяні категорією
     if rule.max_age_hours is not None:
         age = _age_hours(item.get("createdAt"))
@@ -848,7 +884,7 @@ def quick_check(item: dict, rule: Rule) -> str | None:
             return f"старе оголошення ({age:.0f} год)"
     if not category_ok(item.get("catalogSlug"), rule.categories):
         return f"категорія {item.get('catalogSlug')}"
-    bad = size_mismatch(item, rule)
+    bad = None if ignore_letters else size_mismatch(item, rule)
     if bad:
         return bad
     if rule.title_include and not rule.title_in_description \
@@ -865,9 +901,14 @@ def quick_check(item: dict, rule: Rule) -> str | None:
 
 def size_mismatch(item: dict, rule: Rule) -> str | None:
     """«розмір M, L» при профілі L, XL — відсів. Річ без літерних розмірів (W34, 45, 48) не чіпає."""
+    names = [s.get("name") for s in item.get("sizes") or [] if isinstance(s, dict) and s.get("name")]
+    slug = item.get("catalogSlug") or ""
+    if slug.startswith("obuv/") and len({n for n in names if re.fullmatch(r"\d{2}(?:[.,]5)?", str(n))}) >= 4:
+        return f"розміри {', '.join(names)} (схоже на перекупника)"
     if not rule.size_letters:
         return None
-    names = [s.get("name") for s in item.get("sizes") or [] if isinstance(s, dict) and s.get("name")]
+    if is_top(slug) and {"46", "48"} <= {str(n).strip() for n in names}:      # 03.12.2026: «46, 48» — це «M, L»
+        return f"розмір {', '.join(names)} (46 = M, а треба лише {', '.join(sorted(rule.size_letters, key=len))})"
     extra = [t for t in letter_sizes(names) if t not in rule.size_letters]
     if extra:
         return f"розмір {', '.join(names)} (є {', '.join(extra)}, а треба лише {', '.join(sorted(rule.size_letters, key=len))})"
@@ -925,6 +966,8 @@ def detail_check(item: dict, details: dict | None, rule: Rule) -> str | None:
             return "немає потрібної фрази в назві й описі"
     if rule.genuine_only and faux_leather((item.get("name") or "") + "\n" + ((details or {}).get("description") or "")):
         return "штучна шкіра/замша за описом"
+    if rule.reseller_filter and REPLICA_DESC_RX.search((details or {}).get("description") or ""):
+        return "в описі: репліка"
     if not (rule.materials_include or rule.materials_exclude):
         return None
     text = material_text(details, item)
@@ -939,20 +982,140 @@ def detail_check(item: dict, details: dict | None, rule: Rule) -> str | None:
 # Мірки з опису (продавці часто пишуть «пояс 46 см», «довжина 108», «устілка 29 см»).
 # Немає мірок — річ проходить; є і не підходять — відсіюємо.
 _NUM = r"(\d{2,3}(?:[.,]\d)?)"
-_WAIST = re.compile(r"(?:\bпояс\w*|\bталі[яїю]|\bталия|\bпот\b|напівобхват\w*\s+талії|обхват\w*\s+талії|\bwaist)"
-                    r"\D{0,20}?" + _NUM, re.I)
+_WAIST = re.compile(r"(?:(?:\b|пів|полу)пояс\w*|\bталі[яїю]|\bталия|\bпот\b|напівобхват\w*\s+талії|обхват\w*\s+талії|\bwaist)"
+                    r"\D{0,20}?(?<![wW])(?<![wW]\s)" + _NUM, re.I)      # «пояс ближче до W32» — дюйми, не см
 _INSEAM = re.compile(r"(?:внутрішн\w*\s+(?:шв\w*|довжин\w*)|по\s+внутр\w*(?:\s+шв\w*)?|довжин\w*\s+(?:по\s+)?(?:кроку|внутр\w*)"
                      r"|\bкрок\w*|\binseam|по\s+шагу)\D{0,20}?" + _NUM, re.I)
 _LENGTH = re.compile(r"(?:\bдовжин\w*|\bдлин\w*|\blength|загальн\w*\s+довжин\w*)(?!\s+(?:по\s+)?(?:кроку|внутр|шагу))"
                      r"\D{0,20}?" + _NUM, re.I)
 _L_INCH = re.compile(r"\b[wW]\s?\d{2}\s*[/xх×\s]\s*[lL]\s?(\d{2})\b")
+_WL_PLAIN = re.compile(r"(?<![\d/])3[4-8]\s*[/xх×]\s*(2[89]|3[0-6])(?![\d/])", re.I)            # «36/30» у назві
+_W_TITLE = re.compile(r"\bw\s?(2[6-9]|3[0-9])(?![\d/]*\s*[-–]\s*w?3[4-9])\b|(?<![\d/])(2[6-9]|3[0-9])\s*[/xх×]\s*l?\s*(?:2[89]|3[0-6])(?![\d/])",
+                      re.I)
 _RANGE_TO = re.compile(r"\s*(?:см)?\s*(?:до|[-–—])\s*(\d{2,3}(?:[.,]\d)?)", re.I)
+# «44 тягнеться до 50», «35–36 см у спокійному стані, тягнеться до 46–48 см» (гумка) — береться розтягнутий пояс
+_STRETCH_TO = re.compile(r"[^\n;]{0,45}?(?:тягн|тягуч|растяг|розтяг)\w*\s+(?:\w+\s+)?до\s*(\d{2,3}(?:[.,]\d)?)"
+                         r"(?:\s*[-–—]\s*(\d{2,3}(?:[.,]\d)?))?", re.I)
 _INSOLE = re.compile(r"(?:устілк\w*|устiлк\w*|стельк\w*|\binsole|по\s+устілці)\D{0,15}?(\d{2}(?:[.,]\d)?)", re.I)
 _CM = re.compile(r"\b(2[2-9]|3[0-3])(?:[.,](\d))?\s*см\b", re.I)
+# діапазон «30-30,5 см»: обидва числа; «висота 33 см» (халява чобота) — не устілка
+_CM_RANGE = re.compile(r"\b((?:2[2-9]|3[0-3])(?:[.,]\d)?)\s*[-–—/]\s*((?:2[2-9]|3[0-3])(?:[.,]\d)?)\s*см\b", re.I)
+_NOT_INSOLE = re.compile(r"(?:висот|высот|халяв|голенищ|каблук|п[іи]дбор|ширин|обхват)\w*[^\d\n]{0,20}$", re.I)
 
 
 def _f(x: str) -> float:
     return float(x.replace(",", "."))
+
+
+def _small_waist_title(item: dict) -> str | None:
+    """«w33 l32», «32/34» у назві — талія менша за W34, хоча продавець вибрав «L». Розмір W34+ у полі — не чіпаємо."""
+    names = " ".join(str(s.get("name")) for s in item.get("sizes") or [] if isinstance(s, dict))
+    if re.search(r"\bW?(?:3[4-9])(?:L\d{2})?\b", names):
+        return None
+    ws = [int(a or b) for a, b in _W_TITLE.findall(item.get("name") or "")]
+    return f"W{max(ws)}" if ws and max(ws) < 34 else None
+
+
+# ---------------------------------------------------------------------------------------------
+# Мірки верху (03.12.2026): довжина — для всього верху, рукав/плечі/груди — для сорочок з довгим рукавом.
+_VEST_RX = re.compile(r"жилет|безрукав|\bvest\b|gilet", re.I)
+_SHORT_SLEEVE_RX = re.compile(r"коротк\w*\s+рукав|рукав\w*\s+коротк|short\s*sleeve|тен[іи]ск|шведк|гавайськ|гавайк", re.I)
+_TOP_LENGTH = re.compile(r"(?:довжин\w*|длин\w*|\bдовж\.?|\blength)(?P<mid>[^\d]{0,45}?)" + _NUM + r"(?!\d|\s*%)", re.I)
+_TOP_LENGTH_2 = re.compile(r"\s*(?:см)?\s*(?:[/–—-]\s*|,?\s*(?:а\s+)?(?:ззаду|сзади|позаду)\D{0,6})(\d{2,3}(?:[.,]\d)?)(?!\d)", re.I)
+_NOT_LENGTH = re.compile(r"рукав|внутр|плеч(?:а|ей|ах|ам)?\b(?!.*низ)|манж|холош|штан|брюк|блискавк|замк|молні|комір|ворот|шв[аиу]|устіл|"
+                         r"стельк|пояс|ширин|крок|шаг|sleeve|inseam", re.I)
+_SLEEVE = re.compile(r"(?P<pre>(?:п[іо]д\s+|по\s+)?)рукав\w*(?P<mid>\D{0,25}?)" + _NUM + r"(?!\d|\s*%)", re.I)
+_NOT_SLEEVE = re.compile(r"внутр|пахв|п[іо]дм[иы]ш|горл|реглан|манж|ворот|комір|ширин|спин|довжина вироб|плечі|груд", re.I)
+_SHOULDERS = re.compile(r"(?P<pre>(?:від|от|с|з|із)\s+)?(?<![а-яіїєґ])(?:плеч[іиейах]{1,3}|поплеч\w*)(?P<mid>[^\d]{0,20}?)" + _NUM
+                        + r"(?!\d|\s*%)", re.I)
+_CHEST = re.compile(r"(?:\b[пн]\.?\s?о\.?\s?г\b|(?:напівобхват|п[іо]л?у?обхват|обхват|об['’ʼ]?[єе]м|объ[её]м|ширина)\w*\s+(?:\w+\s+){0,2}?груд\w*"
+                    r"|\bгруд(?:и|ей|ь)\b|\bпогруд\w*|(?:від|от)\s+(?:пахв|п[іо]дм[иы]ш)\w*\s+до\s+(?:пахв|п[іо]дм[иы]ш)\w*"
+                    r"|(?<!від )(?<!от )(?<!до )(?:п[іо]дм[иы]ш\w*|п[іо]д\s+пахв\w*|\bпахв[иа]\b)|між\s+пахв\w*)"
+                    r"\D{0,18}?" + _NUM + r"(?!\d|\s*%)(?:\s*[-–—]\s*(\d{2,3})(?!\d))?", re.I)
+_FIRST_LABEL = re.compile(r"довжин|длин|рукав|плеч|\bпог\b|груд|пахв|ширин", re.I)
+
+
+def _reversed_measures(text: str) -> bool:
+    """«61 довжина 45 погруддя 50 рукав» — число перед назвою мірки: читати такі описи не беремося."""
+    m = re.search(r"\d{2}(?:[.,]\d)?\s*(?:см)?\.?\s*[-–—]?\s*(?:довжин|длин|рукав|плеч|пог\b|груд|ширин)\w*\s*[,;.]?\s*\d{2}"
+                  r"(?:[.,]\d)?\s*(?:см)?\.?\s*[-–—]?\s*(?:довжин|длин|рукав|плеч|пог\b|груд|ширин)", text, re.I)
+    first = _FIRST_LABEL.search(text)
+    return bool(m and first and re.search(r"\d{2}(?:[.,]\d)?\s*(?:см)?\s*[-–—]?\s*$", text[:first.start()]))
+
+
+def top_measures(details: dict | None) -> dict:
+    """Мірки верху з опису: length, sleeve, shoulders, chest (напівобхват), см; чого немає — None."""
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape((details or {}).get("description") or "")))
+    out = dict.fromkeys(("length", "sleeve", "shoulders", "chest"))
+    if not text or _reversed_measures(text):
+        return out
+    lengths = []
+    for m in _TOP_LENGTH.finditer(text):
+        if _NOT_LENGTH.search(m["mid"]):
+            continue
+        v = _f(m.group(2))
+        if 50 <= v <= 130:
+            more = _TOP_LENGTH_2.match(text, m.end())      # «68/71», «спереду 70, ззаду 80» — більша
+            v2 = _f(more.group(1)) if more else 0
+            lengths.append(v2 if v < v2 <= v + 15 else v)
+    sleeves = [_f(m.group(3)) for m in _SLEEVE.finditer(text)
+               if not m["pre"] and not _NOT_SLEEVE.search(m["mid"])]
+    shoulders = [_f(m.group(3)) for m in _SHOULDERS.finditer(text) if not m["pre"]]
+    chests = [_f(m.group(2) or m.group(1)) if not m.group(2) or _f(m.group(2)) > _f(m.group(1)) else _f(m.group(1))
+              for m in _CHEST.finditer(text)]
+    sl = [v for v in sleeves if 50 <= v <= 76]
+    ch = [v / 2 if v >= 90 else v for v in chests]
+    sh = [v for v in shoulders if 36 <= v <= 65]
+    out["sleeve"] = max(sl) if sl else None               # «до манжета 57, повна 71» — найдовший
+    out["shoulders"] = sh[0] if sh else None
+    ch = [v for v in ch if 42 <= v <= 75]
+    out["chest"] = max(ch) if ch else None
+    if lengths and not any(v > 76 for v in sleeves):      # «рукав 85, довжина 63» — переплутані місцями
+        out["length"] = max(lengths)
+    return out
+
+
+def _is_shirt(item: dict, details: dict | None) -> bool:
+    """Сорочка з довгим рукавом."""
+    text = (item.get("name") or "") + "\n" + ((details or {}).get("description") or "")
+    return (item.get("catalogSlug") or "") == "rubashki/rubashki" and not _SHORT_SLEEVE_RX.search(text)
+
+
+def top_check(item: dict, details: dict | None, m: dict | None) -> tuple[str | None, bool]:
+    """→ (причина відсіву або None, тихо?). Немає мірок — річ проходить."""
+    slug = item.get("catalogSlug") or ""
+    if not m or not is_top(slug):
+        return None, False
+    v, quiet = top_measures(details), False
+    lmin, soft = m.get("top_length_min"), float(m.get("top_length_soft") or 0)
+    vest = slug.endswith("/zhiletki") or _VEST_RX.search(item.get("name") or "")
+    suit = slug.endswith(("/delovye-kostiumy", "/smokingi"))      # довжина може бути штанів
+    if lmin and v["length"] and not vest and not suit:
+        if v["length"] < float(lmin) - soft:
+            return f"довжина {v['length']:g} см (верх — від {lmin})", False
+        quiet = v["length"] < float(lmin)
+    s = m.get("shirt")
+    if s and _is_shirt(item, details):
+        if v["shoulders"] and v["shoulders"] < float(s["shoulders"]):
+            return f"плечі {v['shoulders']:g} см (треба від {s['shoulders']})", False
+        if v["chest"] and v["chest"] < float(s["chest_half"]):
+            return f"груди {v['chest']:g} см напівобхват (треба від {s['chest_half']})", False
+        if v["sleeve"] and v["sleeve"] < float(s["sleeve"]):
+            drop = s.get("sleeve_plus_half_shoulders")     # спущене плече: рукав коротший, плечі ширші
+            if not (drop and v["shoulders"] and v["sleeve"] + v["shoulders"] / 2 >= float(drop)):
+                return f"рукав {v['sleeve']:g} см (треба від {s['sleeve']})", False
+            quiet = True
+        elif v["sleeve"] and v["sleeve"] < float(s.get("sleeve_loud") or 0):
+            quiet = True
+    return None, quiet
+
+
+def shirt_fits(item: dict, details: dict | None, m: dict | None) -> bool:
+    """Сорочка «M, L» чи «XL, XXL», у якої вказано рукав, плечі й груди і все підходить: мірки важливіші за букву."""
+    if not (m and m.get("shirt") and _is_shirt(item, details)):
+        return False
+    v = top_measures(details)
+    return all(v[k] for k in ("sleeve", "shoulders", "chest")) and top_check(item, details, m)[0] is None
 
 
 def measure_check(item: dict, details: dict | None, m: dict | None) -> str | None:
@@ -969,12 +1132,18 @@ def measure_check(item: dict, details: dict | None, m: dict | None) -> str | Non
                 rng = _RANGE_TO.match(text, mw.end())
                 if rng and _f(rng.group(1)) > _f(g):
                     g = rng.group(1)
+                st = _STRETCH_TO.match(text, mw.end())
+                if st and _f(st.group(2) or st.group(1)) > _f(g):
+                    g = st.group(2) or st.group(1)
                 v = _f(g)
                 half = v / 2 if v >= 70 else v                 # 88 см — повний обхват, 44 — напівобхват
                 if 30 <= half <= 70 and half < float(wmin) - 0.5:
                     return f"пояс {g} см" + (f" (≈{half:g} напівобхват)" if v >= 70 else "") + f", треба від {wmin}"
                 if 30 <= half <= 70:
                     break
+            small = _small_waist_title(item)
+            if small and not _WAIST.search(text):      # W29–W33 у назві, а мірки пояса немає
+                return f"{small} у назві (треба від W34)"
         if not slug.endswith("/shorty") and not slug.endswith("/bridzhi"):
             lmin, imin = m.get("length_min"), m.get("inseam_min")
             soft = float(m.get("length_soft") or 0)        # допуск: трохи коротші приходять тихо (measure_quiet)
@@ -991,13 +1160,18 @@ def measure_check(item: dict, details: dict | None, m: dict | None) -> str | Non
                         if v < float(imin) - 1:
                             return f"довжина по внутрішньому шву {g} см (треба від {imin})"
                         break
-                inch = _L_INCH.search(text)
+                inch = _L_INCH.search(text) or _WL_PLAIN.search(item.get("name") or "")
                 if inch and 26 <= int(inch.group(1)) <= 38 and int(inch.group(1)) * 2.54 < float(imin) - 1:
                     return f"L{inch.group(1)} ≈ {int(inch.group(1)) * 2.54:.0f} см по внутрішньому шву (треба від {imin})"
+    if is_top(slug):
+        return top_check(item, details, m)[0]
     if slug.startswith("obuv/") and m.get("insole"):
         lo, hi = (float(x) for x in m["insole"])
         # усі згадані мірки (і «устілка 29», і «45р 29см»): суперечать одна одній — річ проходить
-        vals = [_f(g) for g in _INSOLE.findall(text)] + [_f(a + ("." + b if b else "")) for a, b in _CM.findall(text)]
+        vals = [_f(g) for g in _INSOLE.findall(text)]
+        vals += [_f(x.group(1) + ("." + x.group(2) if x.group(2) else "")) for x in _CM.finditer(text)
+                 if not _NOT_INSOLE.search(text[max(0, x.start() - 40):x.start()])]
+        vals += [_f(v) for x in _CM_RANGE.finditer(text) for v in x.groups()]
         vals = [v for v in vals if 22 <= v <= 33]
         if vals and not any(lo <= v <= hi for v in vals):
             return f"устілка {vals[0]:g} см (треба {lo:g}–{hi:g})"
@@ -1006,6 +1180,8 @@ def measure_check(item: dict, details: dict | None, m: dict | None) -> str | Non
 
 def measure_quiet(item: dict, details: dict | None, m: dict | None) -> bool:
     """Штани трохи коротші за length_min, але в межах length_soft (12.11.2026: 107–109 см при 110) — тихо."""
+    if m and is_top(item.get("catalogSlug")):
+        return top_check(item, details, m)[1]
     if not m or not m.get("length_min") or not m.get("length_soft"):
         return False
     slug = item.get("catalogSlug") or ""
@@ -1019,3 +1195,52 @@ def measure_quiet(item: dict, details: dict | None, m: dict | None) -> bool:
         if 80 <= v <= 130:
             return v < lmin - 1
     return False
+
+
+# ---------------------------------------------------------------------------------------------
+# Бренд у назві (03.12.2026): продавець не заповнив поле бренду («Куртка Fjallraven оригінал») або вибрав «Vintage».
+PSEUDO_BRANDS = {171, 7197}      # Vintage, American Vintage
+# Назви брендів, які в назвах речей — звичайні слова чи частини інших назв
+_TITLE_BRAND_STOP = {"warehouse", "autograph", "julius", "racing green", "blue harbour", "folk", "palace", "barker",
+                     "element", "oliver", "kent", "universal", "closed", "theory", "vince", "drakes", "sand", "eton",
+                     "cos", "gap", "arket", "bugatti", "boss", "canda", "harris tweed"}
+_STYLE_RX = re.compile(r"\b(?:у|в)\s+стил|\bstyle\b|\btype\b|\bтипу\b|\bтипа\b|\bяк\b(?!\s+нов)|\bкак\b(?!\s+нов)|\blike\b(?!\s+new)", re.I)
+
+
+def title_words(s: str) -> str:
+    s = re.sub(r"['’`ʼ]", "", unicodedata.normalize("NFKD", str(s).translate(_TRANS)))
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    return " ".join(re.findall(r"[0-9a-zа-яіїєґ]+", s))
+
+
+def title_brand_index(cfg: Config) -> dict[str, tuple[int, str]]:
+    """Назва бренду словами → (id, назва). Лише латиниця від 4 літер, без слів, що трапляються самі по собі."""
+    out: dict[str, tuple[int, str]] = {}
+    for r in cfg.enabled:
+        if r.section != "men":
+            continue
+        for bid, name in r.brands.items():
+            w = title_words(name)
+            if len(w) >= 4 and w not in _TITLE_BRAND_STOP and re.search("[a-z]", w):
+                out.setdefault(w, (bid, name))
+    return out
+
+
+def title_brand(item: dict, index: dict[str, tuple[int, str]]) -> tuple[int, str] | None:
+    """Бренд зі списку, названий у назві речі без бренду. Два різні бренди чи «у стилі …» — перелік тегів, не бренд."""
+    bid = (item.get("brand") or {}).get("id")
+    if bid and bid not in PSEUDO_BRANDS:
+        return None
+    if _STYLE_RX.search(item.get("name") or ""):
+        return None
+    words = title_words(item.get("name") or "").split()
+    hits: dict[int, tuple[int, int, str]] = {}
+    for n in range(4, 0, -1):
+        for i in range(len(words) - n + 1):
+            b = index.get(" ".join(words[i:i + n]))
+            if b and not any(a <= i < z for a, z, _ in hits.values()):
+                hits.setdefault(b[0], (i, i + n, b[1]))
+    if len(hits) != 1:
+        return None
+    (found, (_, _, name)), = hits.items()
+    return found, name

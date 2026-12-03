@@ -602,3 +602,131 @@ class Sizes1211Test(unittest.TestCase):
         self.assertIsNone(rules.blocked_brand_category(item(3, 99, "rubashki/rubashki"), blocks))
         with self.assertRaises(rules.ConfigError):
             rules.loads("settings:\n  skip_brand_categories:\n    - {brands: [82]}\n")
+
+
+SHIRT_M = {"top_length_min": 70, "top_length_soft": 2,
+           "shirt": {"sleeve": 65, "sleeve_loud": 67, "shoulders": 46, "chest_half": 56, "sleeve_plus_half_shoulders": 88}}
+
+
+class Review0312Test(unittest.TestCase):
+    """03.12.2026: мірки верху й сорочок, читання опису, шум, бренд у назві."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        main.Shafa = FakeShafa
+        main.Telegram = FakeTelegram
+        FakeTelegram.sent = []
+        FakeShafa.catalog = []
+
+    def top(self, desc, slug="rubashki/rubashki", name="Сорочка"):
+        return rules.top_check(item(1, 1, slug, name=name), {"description": desc}, SHIRT_M)
+
+    def test_top_length(self):
+        for desc, reason, quiet in (("довжина 72", False, False), ("Довжина по спинці - 69 см", False, True),
+                                    ("довжина 66 см, рукав 70", True, False), ("довжина рукава 62", False, False),
+                                    ("довжина спереду 68, ззаду 74", False, False), ("довжина 68/72", False, False),
+                                    ("61 довжина 45 погруддя 50 рукав", False, False), ("", False, False)):
+            r, q = self.top(desc, "kofti/svitery", "Светр")
+            self.assertEqual((bool(r), q), (reason, quiet), desc)
+        self.assertEqual(self.top("довжина 60", "pidzhaki-i-kostiumy/zhiletki"), (None, False), "жилет")
+        self.assertEqual(self.top("довжина 60", "kofti/svitery", "Жилетка вовняна"), (None, False), "жилет за назвою")
+
+    def test_shirt(self):
+        for desc, reason, quiet in (("плечі 47, рукав 68, груди 57", None, False), ("плечі 47 рукав 66", None, True),
+                                    ("рукав 63, плечі 46", "рукав", False), ("рукав 63 плечі 55", None, True),
+                                    ("плечі 44 рукав 70", "плечі", False), ("ПОГ 54 см рукав 68", "груди", False),
+                                    ("обхват грудей 112", None, False),
+                                    ("довжина рукава до манжета 57, повна довжина рукава 71", None, False),
+                                    ("рукав від пахви 50", None, False),
+                                    ("від пахви до пахви 53", "груди", False)):
+            r, q = self.top(desc)
+            self.assertEqual((bool(r), q), (bool(reason), quiet), desc)
+            if reason:
+                self.assertIn(reason, r)
+        self.assertEqual(self.top("короткий рукав, плечі 44"), (None, False))
+        self.assertEqual(self.top("плечі 42 пог 50", "kofti/svitery", "Светр"), (None, False), "лише сорочки")
+
+    def test_shirt_measures_beat_letter(self):
+        cfg = write(self.tmp, """
+            my_sizes: {одяг: [L, XL]}
+            measurements:
+              top_length_min: 70
+              shirt: {sleeve: 65, shoulders: 46, chest_half: 56}
+            defaults: {max_age_hours: 72}
+            settings: {backfill_hours: 72}
+            brands:
+              - {name: A, id: 1, categories: [сорочки, светри]}
+            """)
+        good, bad, knit = (item(i, 1, s) for i, s in ((1, "rubashki/rubashki"), (2, "rubashki/rubashki"), (3, "kofti/svitery")))
+        for x in (good, bad, knit):
+            x["sizes"] = [{"name": "M"}, {"name": "L"}]
+        FakeShafa.catalog = [good, bad, knit]
+        desc = {1: "рукав 68 плечі 48 пог 60 довжина 78", 2: "рукав 68", 3: "рукав 68 плечі 48 пог 60 довжина 78"}
+        old = FakeShafa.details
+        FakeShafa.details = lambda s, pid: {"description": desc[pid], "characteristics": []}
+        try:
+            main.run(argparse.Namespace(config=str(cfg), state=str(self.tmp / "s.json"), dry_run=False, demo=0))
+        finally:
+            FakeShafa.details = old
+        self.assertEqual(FakeTelegram.sent, ["/uk/item/1"])
+
+    def test_description_reading(self):
+        for w in ("оригінальну", "центральну", "вільну"):
+            self.assertNotIn("льон", rules.detect_materials(w))
+        for w in ("льон", "100% льону", "напівльон", "лляна", "льняна"):
+            self.assertIn("льон", rules.detect_materials(w))
+        pants, boots = item(1, 1, "shtany-i-shorty/dzhinsy"), item(2, 1, "obuv/botinki")
+        wm, im = {"waist_half_min": 45}, {"insole": [28.5, 30]}
+        self.assertIn("41", rules.measure_check(pants, {"description": "Полупояс 41 см"}, wm))
+        for ok in ("в поясі ближче до W32–W33", "Пояс: 44 тягнеться до 50",
+                   "пояс ~35–36 см у спокійному стані, тягнеться до 46–48 см"):
+            self.assertIsNone(rules.measure_check(pants, {"description": ok}, wm), ok)
+        for ok in ("46,5 (30-30,5 см)", "Устілка приблизно 30-31 см", "висота 33 см"):
+            self.assertIsNone(rules.measure_check(boots, {"description": ok}, im), ok)
+        self.assertIsNotNone(rules.measure_check(boots, {"description": "устілка 31 см"}, im))
+        r = rules.loads("brands:\n  - {name: A, id: 1}\n").rules[0]
+        self.assertIn("репліка", rules.detail_check(pants, {"description": "Summit Series (или её реплика)"}, r))
+        for ok in ("не репліка", "Оригінал, без реплік", "реплика не продаю"):
+            self.assertIsNone(rules.detail_check(pants, {"description": ok}, r), ok)
+
+    def test_noise(self):
+        r = rules.loads("my_sizes: {одяг: [L, XL], взуття: [45]}\nbrands:\n  - {name: A, id: 1}\n").rules[0]
+        x = {**item(1, 1, "kofti/svitery"), "sizes": [{"name": "46"}, {"name": "48"}]}
+        self.assertIn("46", rules.quick_check(x, r))
+        self.assertIsNone(rules.quick_check({**x, "catalogSlug": "shtany-i-shorty/bryuki"}, r))
+        x = {**item(1, 1, "obuv/krossovki"), "sizes": [{"name": str(n)} for n in (41, 42, 43, 45)]}
+        self.assertIn("перекуп", rules.quick_check(x, r))
+        m = {"waist_half_min": 45, "inseam_min": 80}
+        for name, bad in (("Джинси w33 l32", True), ("Штани 32/34", True), ("Джинси w34 l32", False), ("Штани 34/30", True)):
+            self.assertEqual(bool(rules.measure_check(item(1, 1, "shtany-i-shorty/dzhinsy", name=name), None, m)), bad, name)
+        self.assertIsNone(rules.measure_check(item(1, 1, "shtany-i-shorty/dzhinsy", name="Джинси w33 l32"),
+                                              {"description": "пояс 46 см"}, m), "мірка важливіша за назву")
+
+    def test_title_brand(self):
+        cfg = rules.loads("brands:\n  - {name: Fjallraven, id: 5}\n  - {name: \"Levi's\", id: 82}\n  - {name: Barbour, id: 7}\n")
+        idx = rules.title_brand_index(cfg)
+        f = lambda name, brand=None: rules.title_brand(item(1, brand, "x", name=name), idx)
+        self.assertEqual(f("Куртка Fjällräven оригінал"), (5, "Fjallraven"))
+        self.assertEqual(f("Джинси levi’s 501"), (82, "Levi's"))
+        self.assertEqual(f("Куртка barbour vintage", 171), (7, "Barbour"))
+        self.assertEqual(f("Кофта barbour стан як нова"), (7, "Barbour"))
+        for bad in ("Куртка barbour levis стиль", "Куртка у стилі barbour", "Куртка"):
+            self.assertIsNone(f(bad), bad)
+        self.assertIsNone(f("Куртка barbour", 99), "інший бренд у полі")
+
+    def test_title_brand_run_uses_brand_rules(self):
+        cfg = write(self.tmp, """
+            defaults: {max_age_hours: 72}
+            settings: {backfill_hours: 72}
+            brands:
+              - {name: Fjallraven, id: 5, categories: [верхній одяг], also_categories: []}
+            searches:
+              - {name: Бренд у назві, title_brands: true}
+            """)
+        FakeShafa.catalog = [item(1, None, "verkhniaia-odezhda/kurtki", name="Куртка fjallraven"),
+                             item(2, None, "rubashki/rubashki", name="Сорочка fjallraven"),
+                             item(3, None, "verkhniaia-odezhda/kurtki", name="Куртка noname")]
+        main.run(argparse.Namespace(config=str(cfg), state=str(self.tmp / "s.json"), dry_run=False, demo=0))
+        self.assertEqual(FakeTelegram.sent, ["/uk/item/1"])
+        import json
+        self.assertNotIn("3", json.loads((self.tmp / "s.json").read_text())["seen"], "чужі речі стан не роздувають")

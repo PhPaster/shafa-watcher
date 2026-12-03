@@ -16,7 +16,7 @@
  *   2. Project Settings (⚙) → Script Properties:
  *        GH_TOKEN = fine-grained токен GitHub (лише PhPaster/shafa-watcher, Actions: Read and write)
  *        TG_TOKEN = токен бота (той самий, що в GitHub Secrets) — для сторожа
- *        TG_CHAT  = 8771500599
+ *        TG_CHAT  = <твій chat id>
  *   3. Функція `setup` → Run. Потім `check` — має показати 200 і дату закінчення токена.
  *
  * Збій функції → Google надсилає лист про помилку тригера.
