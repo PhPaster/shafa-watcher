@@ -43,10 +43,11 @@ class Telegram:
     def text(self, text: str) -> None:
         self._call("sendMessage", {"text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
 
-    def listing(self, caption: str, photos: list[str], url: str, silent: bool = False) -> None:
+    def listing(self, caption: str, photos: list[str], url: str, silent: bool = False,
+                button: str = "Відкрити на Shafa") -> None:
         """Один товар — одне повідомлення. 1 фото: sendPhoto з кнопкою; кілька: альбом (кнопок у альбомів немає,
         тому посилання є в підписі)."""
-        keyboard = {"inline_keyboard": [[{"text": "Відкрити на Shafa", "url": url}]]}
+        keyboard = {"inline_keyboard": [[{"text": button, "url": url}]]}
         try:
             if len(photos) > 1:
                 media = [{"type": "photo", "media": p} for p in photos[:10]]

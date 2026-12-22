@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "olx": {
+      "command": "uvx",
+      "args": ["olx-ua-mcp==1.1.0"]
+    }
+  }
+}
