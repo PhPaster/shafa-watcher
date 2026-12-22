@@ -6,3 +6,5 @@ state.json
 state.tmp
 .env
 .bot_changes
+olx_state.json
+olx_state.json.tmp

@@ -1,0 +1,63 @@
+name: olx-watch
+
+on:
+  # Раз на 3 години. Окремий від shafa-watch стан (гілка olx-state), окрема черга.
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Лише пошуки, у назві яких є цей текст (напр. «сорочки»); порожньо = усі"
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: olx-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Завантажити стан OLX
+        run: |
+          if git fetch --depth=1 origin olx-state 2>/dev/null; then
+            git show FETCH_HEAD:olx_state.json > olx_state.json
+            echo "стан завантажено: $(wc -c < olx_state.json) байт"
+          else
+            echo "гілки olx-state ще немає — перший прохід лише запам'ятає оголошення"
+          fi
+
+      - name: Встановити залежності
+        run: python3 -m pip install --quiet --disable-pip-version-check -r requirements-olx.txt
+
+      - name: Перевірка OLX
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          ONLY: ${{ github.event.inputs.only || '' }}
+          # без reader-проксі jina: лише curl і httpx напряму з olx.ua
+          OLX_TRANSPORT_CHAIN: curl,httpx
+        run: python3 -m olx_watch --state olx_state.json --only "$ONLY"
+
+      - name: Зберегти стан у гілку olx-state
+        if: always() && hashFiles('olx_state.json') != ''
+        run: |
+          git config user.name "olx-watch-bot"
+          git config user.email "olx-watch-bot@users.noreply.github.com"
+          cp olx_state.json "$RUNNER_TEMP/olx_state.json"
+          git checkout --orphan olx-state-tmp
+          git rm -rq --cached .
+          cp "$RUNNER_TEMP/olx_state.json" olx_state.json
+          git add -f olx_state.json
+          git commit -qm "olx state $(date -u +%FT%TZ)"
+          git push -qf origin HEAD:olx-state

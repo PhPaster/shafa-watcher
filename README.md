@@ -328,3 +328,15 @@ TG_TOKEN=... TG_CHAT=... .venv/bin/python -m shafa_watch
 ## Повага до сайту
 
 1–3 запити на прохід, пауза 1,5 с між запитами, звичайний User-Agent, без авторизації, без обходу захисту. Це менше навантаження, ніж одна людина, що гортає каталог.
+
+## OLX-вотчер (`olx_watch/`)
+
+Той самий конвеєр, що й Shafa, але для olx.ua: пошук через бібліотеку `olx-ua-mcp==1.1.0`, правила в `olx_rules.yaml`, стан у гілці `olx-state`, розклад — `.github/workflows/olx-watch.yml` (раз на 3 год). Секрети ті самі: `TG_TOKEN`, `TG_CHAT`.
+
+Локальна перевірка без Telegram і без збереження стану:
+
+```bash
+pip install -r requirements-olx.txt
+python3 -m olx_watch --dry-run --only сорочки
+python3 -m unittest discover -s tests -v
+```
