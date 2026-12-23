@@ -166,6 +166,15 @@ class Hardware(unittest.TestCase):
         self.assertEqual(evaluate_ad(s, "Пуховик чоловічий L", ad({"Розмір": "L", "Стан": "Вживане"}))[0], "skip")
         self.assertEqual(evaluate_ad(s, "Пуховик чоловічий L", ad({"Розмір": "L", "Стан": "Вживане"}, "Натуральний пух"))[0], "send")
 
+    def test_women_section_skipped_even_without_word_in_text(self):
+        s = self.by["Вовняні светри"]
+        woman = ad({"Розмір": "L", "Матеріал": "Вовна", "Стан": "Вживане",
+                    "Категорія OLX": "moda-i-stil/zhenskaya-odezhda/svitery-kardigany-hudi/svitery/"}, "Светр мохер")
+        self.assertEqual(evaluate_ad(s, "Светр мохер вовна", woman)[0], "skip")
+        men = ad({"Розмір": "L", "Матеріал": "Вовна", "Стан": "Вживане",
+                  "Категорія OLX": "moda-i-stil/muzhskaya-odezhda/sviteri/"}, "Светр")
+        self.assertEqual(evaluate_ad(s, "Светр вовна", men)[0], "send")
+
     def test_clothes_searches_keep_default_extra(self):
         self.assertTrue(rules.excluded(self.by["Худі"], "Худі на 5-8 років"))
 

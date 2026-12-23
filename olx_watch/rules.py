@@ -207,6 +207,16 @@ def title_mismatch(s: Search, title: str) -> bool:
     return bool(s.title_exclude and s.title_exclude.search(title))
 
 
+CATEGORY_KEY = "Категорія OLX"   # шлях категорії зі сторінки оголошення, напр. moda-i-stil/zhenskaya-odezhda/...
+_WOMEN_KIDS_SECTION = re.compile(r"zhensk|detsk", re.IGNORECASE)
+
+
+def wrong_section(params: dict[str, str]) -> bool:
+    """Жіночий або дитячий розділ OLX — навіть якщо в тексті немає слів «жіноч» чи «дитяч»."""
+    cat = params.get(CATEGORY_KEY, "")
+    return bool(cat and _WOMEN_KIDS_SECTION.search(cat))
+
+
 def bad_state(s: Search, params: dict[str, str]) -> bool:
     state = " ".join(v for k, v in params.items() if k.lower().startswith("стан")).lower()
     return bool(state) and any(x in state for x in s.bad_states)

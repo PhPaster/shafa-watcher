@@ -49,6 +49,8 @@ def evaluate_ad(s: Search, title: str, ad) -> tuple[str, str]:
         return "skip", "опис: ключові слова-виключення"
     if rules.bad_state(s, ad.params):
         return "skip", "стан"
+    if rules.wrong_section(ad.params):
+        return "skip", "жіночий або дитячий розділ OLX"
     size = rules.size_status(s, ad.params, title)
     if size == "mismatch":
         return "skip", "розмір"

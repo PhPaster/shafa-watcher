@@ -7,12 +7,13 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 
 from olxscraper.models import AdFull, AdSummary
 from olxscraper.service import OlxService
 
-from .rules import Search, item_key, list_url
+from .rules import CATEGORY_KEY, Search, item_key, list_url
 
 
 class OlxClient:
@@ -49,7 +50,12 @@ class OlxClient:
 
     async def ad(self, url: str) -> AdFull:
         await self._pace()
-        return await self.svc.html.get_ad_by_url(url)
+        html = await self.svc.html._get_html(url)
+        ad = self.svc.html.parse_ad(html)
+        m = re.search(r'"category":"https://www\.olx\.ua/([^"]+)"', html)
+        if m:
+            ad.params[CATEGORY_KEY] = m.group(1)
+        return ad
 
     async def aclose(self) -> None:
         await self.svc.aclose()
