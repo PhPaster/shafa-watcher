@@ -52,7 +52,7 @@ def evaluate_ad(s: Search, title: str, ad) -> tuple[str, str]:
     size = rules.size_status(s, ad.params, title)
     if size == "mismatch":
         return "skip", "розмір"
-    mat = rules.material_status(s, ad.params, text)
+    mat = rules.material_status(s, ad.params, ad.description if s.materials_in_description else text)
     if mat == "bad":
         return "skip", "матеріал"
     if mat == "unknown" and s.materials_if_unknown == "skip":

@@ -33,6 +33,7 @@ class Search:
     title_include: re.Pattern | None = None   # назва мусить збігатися (модель: «3090», «14600KF»)
     title_exclude: re.Pattern | None = None   # лише назва: «ПК» у назві — збірка, а в описі це нормально
     pages: int = 1                      # скільки сторінок списку читати (найновіші спершу); далі — лише якщо є ще картки
+    materials_in_description: bool = False  # шукати матеріал у тексті лише в описі, не в назві (назва «пуховик» містить «пух»)
 
 
 @dataclass(frozen=True)
@@ -105,6 +106,7 @@ def build_search(raw: dict, defaults: dict) -> Search:
         sizes=tuple(str(s).strip().upper() for s in (d.get("sizes") or [])),
         materials=_stems(mats.get("only")),
         materials_if_unknown=if_unknown,
+        materials_in_description=str(mats.get("text", "")) == "description",
         exclude=_pattern(_merge_exclude(d.get("keywords_exclude"), _join_extra(defaults, raw)), name),
         max_age_hours=float(d.get("max_age_hours", 72)),
         bad_states=_stems(d.get("bad_states")),

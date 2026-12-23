@@ -160,6 +160,12 @@ class Hardware(unittest.TestCase):
         self.assertIn("filter_float_price%3Afrom%5D=15000", rules.list_url(self.by["RTX 3090 24GB"]))
         self.assertNotIn("from", rules.list_url(search()))
 
+    def test_down_jacket_material_not_from_title(self):
+        s = self.by["Пуховики чоловічі"]
+        self.assertTrue(s.materials_in_description)
+        self.assertEqual(evaluate_ad(s, "Пуховик чоловічий L", ad({"Розмір": "L", "Стан": "Вживане"}))[0], "skip")
+        self.assertEqual(evaluate_ad(s, "Пуховик чоловічий L", ad({"Розмір": "L", "Стан": "Вживане"}, "Натуральний пух"))[0], "send")
+
     def test_clothes_searches_keep_default_extra(self):
         self.assertTrue(rules.excluded(self.by["Худі"], "Худі на 5-8 років"))
 
