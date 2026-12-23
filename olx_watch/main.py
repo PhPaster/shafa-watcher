@@ -30,9 +30,13 @@ def evaluate_card(s: Search, title: str, location: str | None, price_label: str 
     """Перший відсів по картці (до запиту оголошення). Повертає причину або None."""
     if rules.excluded(s, title):
         return "ключові слова-виключення"
+    if rules.title_mismatch(s, title):
+        return "назва не та"
     price = rules.price_of(price_label)
     if s.max_price and price is not None and price > s.max_price:
         return f"ціна {price:.0f} > {s.max_price:.0f}"
+    if s.min_price and price is not None and price < s.min_price:
+        return f"ціна {price:.0f} < {s.min_price:.0f}"
     if rules.too_old(location, s, now):
         return "старіше за max_age_hours"
     return None

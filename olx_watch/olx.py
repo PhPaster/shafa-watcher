@@ -12,7 +12,7 @@ import time
 from olxscraper.models import AdFull, AdSummary
 from olxscraper.service import OlxService
 
-from .rules import Search, list_url
+from .rules import Search, item_key, list_url
 
 
 class OlxClient:
@@ -28,10 +28,24 @@ class OlxClient:
         self._last = time.monotonic()
 
     async def search(self, s: Search, max_ads: int) -> list[AdSummary]:
-        """Картки з першої сторінки, найновіші спершу (сортування в URL)."""
-        await self._pace()
-        html = await self.svc.html._get_html(list_url(s))
-        return self.svc.html.parse_cards(html, max_ads)
+        """Картки зі сторінок 1…s.pages, найновіші спершу (сортування в URL).
+        Далі не йдемо, коли сторінка неповна (список закінчився) або повторила вже бачене."""
+        out: list[AdSummary] = []
+        seen: set[str] = set()
+        for page in range(1, s.pages + 1):
+            await self._pace()
+            html = await self.svc.html._get_html(list_url(s, page))
+            cards = self.svc.html.parse_cards(html, max_ads)
+            fresh = []
+            for c in cards:
+                k = item_key(c.url)
+                if k not in seen:
+                    seen.add(k)
+                    fresh.append(c)
+            out.extend(fresh)
+            if len(cards) < max_ads or not fresh:
+                break
+        return out
 
     async def ad(self, url: str) -> AdFull:
         await self._pace()

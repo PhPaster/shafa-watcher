@@ -1,3 +1,4 @@
+# OLX-вотчер: правила одягу й брендів (3-годинний ранер). Комплектуючі — у olx_rules_pc.yaml.
 # OLX-вотчер: правила пошуку. Ті самі ідеї, що в brands.yaml (Shafa): розміри з my_sizes, матеріали, виключення,
 # свіжість, без дублів. Пошук іде за словами по всьому olx.ua: фільтр категорії з q-пошуком OLX не працює (404).
 # Пошук перевизначає defaults. Ціни — в гривнях.
@@ -49,3 +50,159 @@ searches:
     query: куртка m-65
     max_price: 2500
     keywords_exclude: '^(?!.*(чоловіч|мужск|унісекс|unisex)).*(жіноч|женск|дитяч|для дівч|women)'
+
+  # --- Одяг за категоріями, як у brands.yaml (Shafa): чоловічий розділ, L/XL (штани — W34–W38), 72 год, без ціни.
+  # Перший прохід нового пошуку лише запам'ятовує наявне, тож старі оголошення не підуть у Telegram.
+  - name: Сорочки чоловічі
+    query: сорочка чоловіча
+
+  - name: Светри чоловічі
+    query: светр чоловічий
+
+  - name: Футболки чоловічі
+    query: футболка чоловіча
+
+  - name: Поло чоловічі
+    query: поло чоловіче
+
+  - name: Джинси чоловічі
+    query: джинси чоловічі
+    sizes: [W34, W36, W38]
+
+  - name: Брюки чоловічі
+    query: брюки чоловічі
+    sizes: [W34, W36, W38]
+
+  - name: Лляні брюки
+    query: льняні брюки чоловічі
+    sizes: [W34, W36, W38]
+    materials:
+      only: [льон, льн, лля]
+
+  - name: Вовняні брюки
+    query: брюки вовна чоловічі
+    sizes: [W34, W36, W38]
+    materials:
+      only: [вовна, кашемір, альпака]
+
+  - name: Піджаки чоловічі
+    query: піджак чоловічий
+
+  - name: Костюми чоловічі
+    query: костюм чоловічий
+
+  - name: Куртки чоловічі
+    query: куртка чоловіча
+
+  - name: Пальта чоловічі
+    query: пальто чоловіче
+
+  - name: Пуховики чоловічі
+    query: пуховик чоловічий
+
+  - name: Шкіряні куртки
+    query: шкіряна куртка чоловіча
+    materials:
+      only: [шкір]
+    keywords_exclude_extra: 'штуч|еко|faux|імітац|замш'
+
+  # --- Бренди з brands.yaml (Shafa) і трекінгове взуття. Бренд має бути в назві (title_include).
+  # Розміри: одяг L/XL, штани W34–W38; взуття 45–46 (як my_sizes у brands.yaml).
+  - name: COS
+    query: COS
+    title_include: '(?<![\wа-яіїєґ])cos(?![\wа-яіїєґ])'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: ARKET
+    query: ARKET
+    title_include: 'arket|аркет'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Our Legacy
+    query: Our Legacy
+    title_include: 'our\s*legacy'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Acne Studios
+    query: Acne Studios
+    title_include: 'acne'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Filippa K
+    query: Filippa K
+    title_include: 'filippa'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Norse Projects
+    query: Norse Projects
+    title_include: 'norse'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Wood Wood
+    query: Wood Wood
+    title_include: 'wood\s*wood'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Samsoe Samsoe
+    query: Samsoe Samsoe
+    title_include: 'samsoe|samsøe'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Levi's
+    query: Levi's
+    title_include: 'levi|левi|левіс|левайс'
+    title_exclude: 'сорочк|рубашк|shirt|overshirt'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Wrangler
+    query: Wrangler
+    title_include: 'wrangler|ранглер|ранглір|вранглер'
+    sizes: [L, XL, W34, W36, W38]
+
+  - name: Lowa (взуття)
+    query: Lowa
+    title_include: 'lowa'
+    sizes: [45, 45.5, 46]
+
+  - name: Salomon (взуття)
+    query: Salomon
+    title_include: 'salomon'
+    sizes: [45, 45.5, 46]
+
+  - name: Scarpa (взуття)
+    query: Scarpa
+    title_include: 'scarpa'
+    sizes: [45, 45.5, 46]
+
+  - name: Hanwag (взуття)
+    query: Hanwag
+    title_include: 'hanwag'
+    sizes: [45, 45.5, 46]
+
+  - name: Meindl (взуття)
+    query: Meindl
+    title_include: 'meindl'
+    sizes: [45, 45.5, 46]
+
+  - name: La Sportiva (взуття)
+    query: La Sportiva
+    title_include: 'sportiva'
+    sizes: [45, 45.5, 46]
+
+  - name: Merrell (взуття)
+    query: Merrell
+    title_include: 'merrell'
+    sizes: [45, 45.5, 46]
+
+  - name: Asics (взуття)
+    query: Asics
+    title_include: 'asics'
+    sizes: [45, 45.5, 46]
+
+  - name: Трекінгові черевики
+    query: трекінгові черевики
+    sizes: [45, 45.5, 46]
+
+  - name: Трекінгові кросівки
+    query: трекінгові кросівки
+    sizes: [45, 45.5, 46]

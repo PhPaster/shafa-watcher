@@ -29,6 +29,10 @@ class Search:
     exclude: re.Pattern | None          # ключові слова-виключення (назва + опис)
     max_age_hours: float
     bad_states: tuple[str, ...] = ()    # стеми стану, які відсіюються («пошкоджене», «на запчастини»…)
+    min_price: float | None = None      # дешевше — запчастини, аксесуари, неробоче
+    title_include: re.Pattern | None = None   # назва мусить збігатися (модель: «3090», «14600KF»)
+    title_exclude: re.Pattern | None = None   # лише назва: «ПК» у назві — збірка, а в описі це нормально
+    pages: int = 1                      # скільки сторінок списку читати (найновіші спершу); далі — лише якщо є ще картки
 
 
 @dataclass(frozen=True)
@@ -74,6 +78,9 @@ def _merge_exclude(base: str | None, extra: str | None) -> str | None:
 
 
 def _join_extra(defaults: dict, raw: dict) -> str | None:
+    # явне «keywords_exclude_extra: null» у пошуку вимикає й загальні доповнення (техніка: «3 роки гарантії»)
+    if "keywords_exclude_extra" in raw and not raw["keywords_exclude_extra"]:
+        return None
     parts = [str(x.get("keywords_exclude_extra")) for x in (defaults, raw) if x.get("keywords_exclude_extra")]
     return "|".join(f"(?:{p})" for p in parts) or None
 
@@ -101,6 +108,10 @@ def build_search(raw: dict, defaults: dict) -> Search:
         exclude=_pattern(_merge_exclude(d.get("keywords_exclude"), _join_extra(defaults, raw)), name),
         max_age_hours=float(d.get("max_age_hours", 72)),
         bad_states=_stems(d.get("bad_states")),
+        min_price=float(d["min_price"]) if d.get("min_price") else None,
+        title_include=_pattern(d.get("title_include"), name),
+        title_exclude=_pattern(d.get("title_exclude"), name),
+        pages=max(1, int(d.get("pages", 1))),
     )
 
 
@@ -188,22 +199,34 @@ def excluded(s: Search, text: str) -> bool:
     return bool(s.exclude and s.exclude.search(text))
 
 
+def title_mismatch(s: Search, title: str) -> bool:
+    if s.title_include and not s.title_include.search(title):
+        return True
+    return bool(s.title_exclude and s.title_exclude.search(title))
+
+
 def bad_state(s: Search, params: dict[str, str]) -> bool:
     state = " ".join(v for k, v in params.items() if k.lower().startswith("стан")).lower()
     return bool(state) and any(x in state for x in s.bad_states)
 
 
-def list_url(s: Search) -> str:
+def list_url(s: Search, page: int = 1) -> str:
     """Сторінка пошуку за словами, найновіші спершу. Ціна — серверний фільтр OLX.
     Фільтр категорії разом із q-пошуком OLX віддає 404, тому категорії в запиті немає."""
     from urllib.parse import quote, urlencode
     base = f"https://www.olx.ua/uk/list/q-{quote(s.query)}/"
     params = {"search[order]": "created_at:desc"}
+    if s.min_price:
+        params["search[filter_float_price:from]"] = str(int(s.min_price))
     if s.max_price:
         params["search[filter_float_price:to]"] = str(int(s.max_price))
+    if page > 1:
+        params["page"] = str(page)
     return f"{base}?{urlencode(params)}"
 
 
 def item_key(url: str) -> str:
-    """Стабільний ключ оголошення: шлях URL без query (id у картці OLX не числовий)."""
-    return url.split("?", 1)[0]
+    """Стабільний ключ оголошення: шлях URL без query (id у картці OLX не числовий).
+    OLX віддає те саме оголошення то як /d/uk/obyavlenie/…, то як /d/obyavlenie/… — зводимо до однієї форми."""
+    path = url.split("?", 1)[0]
+    return re.sub(r"(https?://[^/]+)/d/(?:uk/|ru/)?", r"\1/d/uk/", path)

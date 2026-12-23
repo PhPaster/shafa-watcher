@@ -333,6 +333,10 @@ TG_TOKEN=... TG_CHAT=... .venv/bin/python -m shafa_watch
 
 Той самий конвеєр, що й Shafa, але для olx.ua: пошук через бібліотеку `olx-ua-mcp==1.1.0`, правила в `olx_rules.yaml`, стан у гілці `olx-state`, розклад — `.github/workflows/olx-watch.yml` (раз на 3 год). Секрети ті самі: `TG_TOKEN`, `TG_CHAT`.
 
+**Техніка** (23.12.2026): пошуки «RTX 3090» (30 000–62 000 грн) і «i5-14600KF» (4 000–9 500 грн). Поля правил: `min_price`, `title_include` (модель у назві), `title_exclude` (лише назва: «ПК», «комплект»), `keywords_exclude_extra: null` — вимкнути загальні виключення одягу.
+
+**Де працює:** на Mac власника, launchd `local.olx-watch`, раз на 3 год; код береться з `main`. Раннерам GitHub olx.ua відповідає HTTP 405 (прогони 22.12.2026).
+
 Локальна перевірка без Telegram і без збереження стану:
 
 ```bash

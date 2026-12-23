@@ -94,6 +94,76 @@ class Filters(unittest.TestCase):
         self.assertEqual(rules.item_key("https://x/a-IDabc.html?search_reason=1"), "https://x/a-IDabc.html")
 
 
+class Hardware(unittest.TestCase):
+    """Правила техніки з olx_rules_pc.yaml (і одягу з olx_rules.yaml для перевірки дефолтів)."""
+    def setUp(self):
+        root = Path(__file__).resolve().parent.parent
+        self.by = {s.name: s for f in ("olx_rules_pc.yaml", "olx_rules.yaml")
+                   for s in rules.load(root / f).searches}
+
+    def card(self, name, title, price):
+        return evaluate_card(self.by[name], title, "Київ - Сьогодні о 13:00", price, NOW)
+
+    def test_gpu(self):
+        n = "RTX 3090 24GB"
+        self.assertIsNone(self.card(n, "Відеокарта Palit RTX3090 24gb (Повний комплект, стан ідеал)", "56 000 грн."))
+        self.assertIn("назва", self.card(n, "Ігровий ПК i7-13700K RTX 3090", "60 000 грн."))
+        self.assertIn("назва", self.card(n, "Відеокарта RTX 3080 Ti", "40 000 грн."))
+        self.assertIn("виключення", self.card(n, "KFA2 Rtx 3090 не робоча", "35 000 грн."))
+        self.assertIn("назва", self.card(n, "RTX 3090 водоблок", "3 000 грн."))
+        self.assertIsNone(self.card(n, "RTX 3090", "70 000 грн."))
+
+    def test_cpu(self):
+        n = "i5-14600KF"
+        self.assertIsNone(self.card(n, "процесор Intel i5 14600kf", "8 784 грн."))
+        self.assertIn("назва", self.card(n, "Intel Core i5-14600К", "9 000 грн."))
+        self.assertIn("ціна", self.card(n, "процесор i5 14600kf", "500 грн."))
+        self.assertIn("назва", self.card(n, "Процесор Intel Core i5-14500", "8 500 грн."))
+        self.assertIn("назва", self.card(n, "Комплект i5-14600KF + B760", "9 400 грн."))
+
+    def test_i7(self):
+        n = "i7-14700KF"
+        self.assertIsNone(self.card(n, "Процесор Intel Core i7-14700KF", "11 000 грн."))
+        self.assertIn("назва", self.card(n, "Intel Core i7-14700K", "11 000 грн."))
+        self.assertIn("назва", self.card(n, "Комплект i7-14700KF + Z790", "14 000 грн."))
+        self.assertIn("ціна", self.card(n, "Процесор i7-14700KF", "2 000 грн."))
+
+    def test_i7_listings_above_12k_are_kept(self):
+        n = "i7-14700KF"
+        self.assertIsNone(self.card(n, "Intel Core i7-14700KF — 20 ядер / 28 потоків, до 5.6 GHz, LGA1700", "13 999 грн."))
+        self.assertIsNone(self.card(n, "Процесор Intel Core i7-14700KF 3.4GHz/33MB", "13 000 грн."))
+
+    def test_pages_and_page_param(self):
+        s = self.by["i5-14600KF"]
+        self.assertEqual(s.pages, 4)
+        self.assertNotIn("page=", rules.list_url(s))
+        self.assertIn("page=2", rules.list_url(s, 2))
+        self.assertEqual(self.by["Лляні сорочки"].pages, 1)
+
+    def test_item_key_same_ad_in_both_url_forms(self):
+        a = "https://www.olx.ua/d/obyavlenie/intel-core-i5-14600kf-ID11Tibq.html?search_reason=search%7Corganic"
+        b = "https://www.olx.ua/d/uk/obyavlenie/intel-core-i5-14600kf-ID11Tibq.html"
+        self.assertEqual(rules.item_key(a), rules.item_key(b))
+
+    def test_gpu_accessories_below_min_price(self):
+        n = "RTX 3090 24GB"
+        self.assertIn("назва", self.card(n, "Блок живлення SilverStone 2050 Вт для 3090 4090", "16 000 грн."))
+        self.assertIn("ціна", self.card(n, "Відеокарта RTX 3090 24GB", "500 грн."))
+
+    def test_clothes_filters_are_off(self):
+        s = self.by["RTX 3090 24GB"]
+        text = "Гарантія 3 роки. Стояла в домашньому ПК, у ремонті не була, без артефактів"
+        self.assertEqual(evaluate_ad(s, "RTX 3090", ad({"Стан": "Вживане"}, text))[0], "send")
+        self.assertEqual(evaluate_ad(s, "RTX 3090", ad({}, "Видає помилку 43"))[0], "skip")
+
+    def test_url_has_min_price(self):
+        self.assertIn("filter_float_price%3Afrom%5D=15000", rules.list_url(self.by["RTX 3090 24GB"]))
+        self.assertNotIn("from", rules.list_url(search()))
+
+    def test_clothes_searches_keep_default_extra(self):
+        self.assertTrue(rules.excluded(self.by["Худі"], "Худі на 5-8 років"))
+
+
 class Pipeline(unittest.TestCase):
     def test_card_stage(self):
         s = search()
